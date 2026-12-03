@@ -1,4 +1,4 @@
-import logo from '$lib/assets/images/logo.svg';
+import logo from '../../src-tauri/icons/128x128.png';
 import close from '$lib/assets/images/close.svg';
 import minimize from '$lib/assets/images/minimize.svg';
 

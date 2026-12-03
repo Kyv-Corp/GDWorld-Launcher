@@ -9,7 +9,9 @@ import pro.gravit.launcher.runtime.client.DirBridge;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class RuntimeSettings extends UserSettings {
@@ -19,6 +21,8 @@ public class RuntimeSettings extends UserSettings {
     public boolean autoAuth;
     @LauncherNetworkAPI
     public String updatesDirPath;
+    @LauncherNetworkAPI
+    public Map<String, String> gameJavaPaths = new HashMap<>();
     @LauncherNetworkAPI
     public UUID lastProfile;
     @LauncherNetworkAPI

@@ -20,7 +20,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 public class AuthFlow {
@@ -35,6 +36,7 @@ public class AuthFlow {
     private AuthMethod authAvailability;
     private volatile AbstractAuthMethod<AuthMethodDetails> authMethodOnShow;
     private final Consumer<SuccessAuth> onSuccessAuth;
+    private CompletableFuture<SuccessAuth> attempt;
     public boolean isLoginStarted;
 
     public AuthFlow(LoginScene.LoginSceneAccessor accessor, Consumer<SuccessAuth> onSuccessAuth) {
@@ -55,20 +57,25 @@ public class AuthFlow {
     public void reset() {
         authFlow.clear();
         authFlow.add(0);
-        if (authMethodOnShow != null) {
-            authMethodOnShow.onUserCancel();
+        var method = authMethodOnShow;
+        finishAttempt();
+        if (method != null) {
+            method.onUserCancel();
         }
         if (!accessor.isEmptyContent()) {
             accessor.clearContent();
             accessor.setState(AuthButton.AuthButtonState.ACTIVE);
         }
-        if (authMethodOnShow != null && !authMethodOnShow.isOverlay()) {
-            loginWithGui();
-        }
-        authMethodOnShow = null;
         for (var e : authMethods.values()) {
             e.reset();
         }
+    }
+
+    void finishAttempt() {
+        attempt = null;
+        authMethodOnShow = null;
+        isLoginStarted = false;
+        accessor.getAuthButton().setSubmitting(false);
     }
 
     private CompletableFuture<LoginAndPasswordResult> tryLogin(String resentLogin,
@@ -128,86 +135,103 @@ public class AuthFlow {
 
     private void start(CompletableFuture<SuccessAuth> result, String resentLogin,
             AuthMethodPassword resentPassword) {
-        CompletableFuture<LoginAndPasswordResult> authFuture = tryLogin(resentLogin, resentPassword);
-        authFuture.thenAccept(e -> login(e.login, e.password, authAvailability, result)).exceptionally((e) -> {
-            e = e.getCause();
-            reset();
-            isLoginStarted = false;
-            if (e instanceof AbstractAuthMethod.UserAuthCanceledException) {
-                return null;
-            }
-            accessor.errorHandle(e);
-            return null;
-        });
-    }
-
-    private CompletableFuture<SuccessAuth> start() {
-        CompletableFuture<SuccessAuth> result = new CompletableFuture<>();
-        start(result, null, null);
-        return result;
+        try {
+            tryLogin(resentLogin, resentPassword).whenComplete((credentials, error) -> accessor.runInFxThread(() -> {
+                if (attempt != result) return;
+                if (error == null) {
+                    login(credentials.login, credentials.password, result);
+                } else {
+                    result.completeExceptionally(error);
+                }
+            }));
+        } catch (RuntimeException error) {
+            result.completeExceptionally(error);
+        }
     }
 
 
-    private void login(String login, AuthMethodPassword password,
-            AuthMethod authId, CompletableFuture<SuccessAuth> result) {
+    private void login(String login, AuthMethodPassword password, CompletableFuture<SuccessAuth> result) {
         isLoginStarted = true;
-        var application = accessor.getApplication();
-        logger.info("Auth with {} password ***** authId {}", login, authId);
-        accessor.processing(LauncherBackendAPIHolder.getApi().authorize(login, password), application.getTranslation("runtime.overlay.processing.text.auth"),
-                            (event) -> result.complete(new SuccessAuth(event, login, password)), (error) -> {
-                    if (error.equals(AuthRequestEvent.OAUTH_TOKEN_INVALID)) {
-                        result.completeExceptionally(new RequestException(error));
-                    } else if (error.equals(AuthRequestEvent.TWO_FACTOR_NEED_ERROR_MESSAGE)) {
-                        authFlow.clear();
-                        authFlow.add(1);
-                        accessor.runInFxThread(() -> start(result, login, password));
-                    } else if (error.startsWith(AuthRequestEvent.ONE_FACTOR_NEED_ERROR_MESSAGE_PREFIX)) {
-                        List<Integer> newAuthFlow = new ArrayList<>();
-                        for (String s : error.substring(
-                                AuthRequestEvent.ONE_FACTOR_NEED_ERROR_MESSAGE_PREFIX.length() + 1).split("\\.")) {
-                            newAuthFlow.add(Integer.parseInt(s));
+        accessor.getAuthButton().setSubmitting(true);
+        logger.info("Auth with {} authId {}", login, authAvailability);
+        try {
+            accessor.processAuthRequest(LauncherBackendAPIHolder.getApi().authorize(login, password),
+                    user -> result.complete(new SuccessAuth(user, login, password)), error -> {
+                        if (attempt != result) return;
+                        String message = error.getMessage();
+                        try {
+                            if (AuthRequestEvent.TWO_FACTOR_NEED_ERROR_MESSAGE.equals(message)) {
+                                authFlow.clear();
+                                authFlow.add(1);
+                            } else if (message != null && message.startsWith(AuthRequestEvent.ONE_FACTOR_NEED_ERROR_MESSAGE_PREFIX)) {
+                                authFlow.clear();
+                                for (String index : message.substring(
+                                        AuthRequestEvent.ONE_FACTOR_NEED_ERROR_MESSAGE_PREFIX.length() + 1).split("\\.")) {
+                                    authFlow.add(Integer.parseInt(index));
+                                }
+                            } else {
+                                result.completeExceptionally(error);
+                                return;
+                            }
+                            accessor.getAuthButton().setSubmitting(false);
+                            start(result, login, password);
+                        } catch (RuntimeException invalidChallenge) {
+                            result.completeExceptionally(invalidChallenge);
                         }
-                        //AuthMethodPassword recentPassword = makeResentPassword(newAuthFlow, password);
-                        authFlow.clear();
-                        authFlow.addAll(newAuthFlow);
-                        accessor.runInFxThread(() -> start(result, login, password));
-                    } else {
-                        authFlow.clear();
-                        authFlow.add(0);
-                        accessor.errorHandle(new RequestException(error));
-                    }
-                });
+                    });
+        } catch (RuntimeException error) {
+            result.completeExceptionally(error);
+        }
     }
 
     void loginWithGui() {
-        accessor.setState(AuthButton.AuthButtonState.UNACTIVE);
-        {
-            var method = getAuthMethodOnShow();
-            if (method != null) {
-                method.onAuthClicked();
-                return;
-            }
-        }
-
-        // Пробуем тихую авторизацию только если токен есть И провайдер совпадает с сохранённым
-        if (hasOAuthToken()) {
-            tryAutoLogin().thenAccept(success -> {
-                if (!success) {
-                    accessor.runInFxThread(() -> start().thenAccept((result) -> {
-                        if (onSuccessAuth != null) {
-                            onSuccessAuth.accept(result);
-                        }
-                    }));
-                }
-            });
+        var method = getAuthMethodOnShow();
+        if (method != null) {
+            method.onAuthClicked();
             return;
         }
+        if (attempt == null && authAvailability != null) beginAttempt(hasOAuthToken());
+    }
 
-        start().thenAccept((result) -> {
-            if (onSuccessAuth != null) {
-                onSuccessAuth.accept(result);
+    private void beginAttempt(boolean useSavedSession) {
+        var result = new CompletableFuture<SuccessAuth>();
+        attempt = result;
+        result.whenComplete((success, error) -> accessor.runInFxThread(() -> {
+            if (attempt != result) return;
+            if (error == null) {
+                onSuccessAuth.accept(success);
+                return;
             }
-        });
+            finishAttempt();
+            authFlow.clear();
+            authFlow.add(0);
+            Throwable failure = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+            if (!(failure instanceof AbstractAuthMethod.UserAuthCanceledException)) {
+                accessor.errorHandle(failure);
+                if (failure instanceof RequestException || failure instanceof TimeoutException) {
+                    accessor.setState(AuthButton.AuthButtonState.ACTIVE);
+                    beginAttempt(false);
+                }
+            }
+        }));
+
+        if (!useSavedSession) {
+            start(result, null, null);
+            return;
+        }
+        isLoginStarted = true;
+        accessor.getAuthButton().setSubmitting(true);
+        try {
+            accessor.processAuthRequest(LauncherBackendAPIHolder.getApi().tryAuthorize(),
+                    user -> result.complete(new SuccessAuth(user, null, null)), error -> {
+                        if (attempt != result) return;
+                        isLoginStarted = false;
+                        accessor.getAuthButton().setSubmitting(false);
+                        start(result, null, null);
+                    });
+        } catch (RuntimeException error) {
+            result.completeExceptionally(error);
+        }
     }
 
     private boolean hasOAuthToken() {
@@ -217,21 +241,6 @@ public class AuthFlow {
         }
         return false;
     }
-
-    public CompletableFuture<Boolean> tryAutoLogin() {
-        CompletableFuture<Boolean> result = new CompletableFuture<>();
-        accessor.processing(
-                LauncherBackendAPIHolder.getApi().tryAuthorize(),
-                accessor.getApplication().getTranslation("runtime.overlay.processing.text.auth"),
-                (user) -> {
-                    onSuccessAuth.accept(new SuccessAuth(user, null, null));
-                    result.complete(true);
-                },
-                (error) -> result.complete(false)
-        );
-        return result;
-    }
-
 
     @SuppressWarnings("unchecked")
     private AbstractAuthMethod<AuthMethodDetails> detailsToMethod(

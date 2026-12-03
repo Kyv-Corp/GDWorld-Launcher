@@ -91,6 +91,11 @@ public final class GdWorldI18n {
             case "downloadError" -> "Download failed — see details above";
             case "settingName" -> "Name";
             case "settingDescription" -> "Description";
+            case "javaTitle" -> "Java for GDWorld";
+            case "javaMissing" -> "Install Java %s or choose an existing installation to play.";
+            case "javaInvalid" -> "This file is not a compatible Java executable. Choose Java %s for your computer.";
+            case "javaGuide" -> "Open installation guide";
+            case "javaChoose" -> "Choose Java";
             default -> key;
         };
     }

@@ -1,52 +1,42 @@
-use anyhow::{anyhow, Result};
-use chrono::{DateTime, Duration, Utc};
-use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf};
+use serde::Deserialize;
+use std::{fs, io, io::Write, path::{Path, PathBuf}};
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Config {
-    pub java_version: String,
-    pub java_feature_version: u32,
-    pub install_date: DateTime<Utc>,
+fn store() -> Option<PathBuf> {
+    Some(dirs_next::data_dir()?.join("GravitLauncherStore"))
 }
 
-pub fn save_version_info(version: &str, feature_version : u32) -> Result<()> {
-    let config = Config {
-        java_version: version.to_string(),
-        java_feature_version: feature_version,
-        install_date: chrono::Utc::now(),
-    };
-    let path = config_path()?;
-    fs::create_dir_all(path.parent().unwrap())?;
-    let content = serde_json::to_string_pretty(&config)?;
-    fs::write(path, content)?;
-    Ok(())
+pub fn saved_java() -> Option<PathBuf> {
+    let contents = fs::read(store()?.join("gdworld-java.json")).ok()?;
+    serde_json::from_slice(&contents).ok()
 }
 
-pub fn load_version_info() -> Result<Option<Config>> {
-    let path = config_path()?;
-    if !path.exists() {
-        return Ok(None);
+pub fn save_java(java: &Path) -> io::Result<()> {
+    let store = store().ok_or_else(|| io::Error::other("AppData is unavailable"))?;
+    fs::create_dir_all(&store)?;
+    let pending = store.join(format!("gdworld-java-{}.new", std::process::id()));
+    fs::write(&pending, serde_json::to_vec(java)?)?;
+    fs::rename(pending, store.join("gdworld-java.json"))
+}
+
+pub fn cached_java() -> Option<PathBuf> {
+    #[derive(Deserialize)]
+    struct Config {
+        java_feature_version: u32,
     }
-    let json = fs::read_to_string(path)?;
-    let config: Config = serde_json::from_str(&json)?;
-    Ok(Some(config))
+    let store = store()?;
+    let contents = fs::read(store.join("prestarter-config.json")).ok()?;
+    let config: Config = serde_json::from_slice(&contents).ok()?;
+    let home = store.join(format!("JRE-{}", config.java_feature_version));
+    home.join("success-extracted-mark").is_file().then_some(home)
 }
 
-pub fn is_java_outdated(metadata: &Config) -> bool {
-    let age = chrono::Utc::now() - metadata.install_date;
-    age > Duration::days(30)
-}
-
-
-pub fn get_appdata_dir() -> Result<PathBuf> {
-    dirs_next::data_dir().ok_or_else(|| anyhow!("Cannot find AppData directory"))
-}
-
-pub fn target_dir() -> Result<PathBuf> {
-    Ok(get_appdata_dir()?.join("GravitLauncherStore"))
-}
-
-fn config_path() -> Result<PathBuf> {
-    Ok(target_dir()?.join("prestarter-config.json"))
+pub fn log(message: impl std::fmt::Display) {
+    if let Some(store) = store() {
+        let file = fs::create_dir_all(&store).and_then(|_| {
+            fs::OpenOptions::new().create(true).append(true).open(store.join("gdworld-prestarter.log"))
+        });
+        if let Ok(mut file) = file {
+            let _ = writeln!(file, "{message}");
+        }
+    }
 }

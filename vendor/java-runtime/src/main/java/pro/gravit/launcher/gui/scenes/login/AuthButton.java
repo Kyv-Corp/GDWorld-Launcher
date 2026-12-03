@@ -54,6 +54,10 @@ public class AuthButton extends FxComponent {
         return state;
     }
 
+    void setSubmitting(boolean submitting) {
+        button.setDisable(submitting);
+    }
+
     public void setState(AuthButtonState state) {
         if(state == null) {
             throw new NullPointerException("State can't be null");

@@ -146,13 +146,7 @@ public class LoginScene extends FxScene {
 
         boolean hasOAuthToken = hasOAuthToken();
 
-        if (hasOAuthToken) {
-            authFlow.tryAutoLogin().thenAccept(success -> {
-                if (!success) {
-                    contextHelper.runInFxThread(authFlow::loginWithGui);
-                }
-            });
-        }
+        if (hasOAuthToken) authFlow.loginWithGui();
     }
 
     private boolean hasOAuthToken() {
@@ -164,7 +158,7 @@ public class LoginScene extends FxScene {
     }
 
     public void changeAuthAvailability(AuthMethod authAvailability) {
-        boolean isChanged = this.authAvailability != authAvailability; //TODO: FIX
+        if (authAvailability == null) return;
         LauncherBackendAPIHolder.getApi().selectAuthMethod(authAvailability);
         this.authAvailability = authAvailability;
         this.application.authService.setAuthAvailability(authAvailability);
@@ -245,12 +239,15 @@ public class LoginScene extends FxScene {
                                }
                            }*/
                            if (application.getCurrentScene() instanceof LoginScene loginScene) {
-                               loginScene.authFlow.isLoginStarted = false;
+                               loginScene.authFlow.finishAttempt();
                            }
                            application.profileService.setProfiles(profiles);
                            application.setMainScene(application.gui.serverMenuScene);
                        });
-                   }, null);
+                   }, error -> contextHelper.runInFxThread(() -> {
+                       authFlow.finishAttempt();
+                       errorHandle(error);
+                   }));
     }
 
     public AuthFlow getAuthFlow() {
@@ -300,6 +297,16 @@ public class LoginScene extends FxScene {
         public <T> void processing(CompletableFuture<T> request, String text, Consumer<T> onSuccess,
                 Consumer<String> onError) {
             LoginScene.this.processing(request, text, onSuccess, onError);
+        }
+
+        <T> void processAuthRequest(CompletableFuture<T> request, Consumer<T> onSuccess,
+                                    Consumer<Throwable> onError) {
+            var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            processRequest(application.getTranslation("runtime.overlay.processing.text.auth"),
+                    request.orTimeout(30, java.util.concurrent.TimeUnit.SECONDS),
+                    result -> Platform.runLater(() -> onSuccess.accept(result)),
+                    error -> failure.set(error.getCause() == null ? error : error.getCause()),
+                    event -> Platform.runLater(() -> onError.accept(failure.get())));
         }
     }
 

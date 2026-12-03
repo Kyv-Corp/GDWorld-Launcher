@@ -1,13 +1,17 @@
 package pro.gravit.launcher.gui.scenes.serverinfo;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBase;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.Pane;
+import javafx.stage.FileChooser;
+import pro.gravit.launcher.base.profiles.ClientProfile;
 import pro.gravit.launcher.core.api.features.ProfileFeatureAPI;
+import pro.gravit.launcher.core.backend.LauncherBackendAPI;
 import pro.gravit.launcher.core.backend.LauncherBackendAPIHolder;
 import pro.gravit.launcher.gui.core.JavaFXApplication;
 import pro.gravit.launcher.gui.components.ServerButton;
@@ -16,13 +20,14 @@ import pro.gravit.launcher.gui.helper.LookupHelper;
 import pro.gravit.launcher.gui.core.impl.FxScene;
 import pro.gravit.launcher.gui.scenes.interfaces.SceneSupportUserBlock;
 
+import java.util.concurrent.CompletableFuture;
+
+import static pro.gravit.launcher.gui.components.GdWorldI18n.t;
+
 public class ServerInfoScene extends FxScene implements SceneSupportUserBlock {
-
-    private static final Logger logger =
-            LoggerFactory.getLogger(ServerInfoScene.class);
-
     private ServerButton serverButton;
     private UserBlock userBlock;
+    private boolean checkingJava;
 
     public ServerInfoScene(JavaFXApplication application) {
         super("scenes/serverinfo/serverinfo.fxml", application);
@@ -74,53 +79,66 @@ public class ServerInfoScene extends FxScene implements SceneSupportUserBlock {
 
     private void runClient() {
         var profile = application.profileService.getCurrentProfile();
-        contextHelper.runInFxThread(() -> {
-            switchScene(application.gui.updateScene);
-            var downloadProfile = LauncherBackendAPIHolder.getApi().downloadProfile(profile,
-                                                                                   LauncherBackendAPIHolder.getApi().makeClientProfileSettings(profile),
-                                                                                   application.gui.updateScene.makeDownloadCallback());
-            downloadProfile.thenAccept((readyProfile) -> {
-                contextHelper.runInFxThread(() -> {
+        if (checkingJava || profile == null) return;
+        var api = LauncherBackendAPIHolder.getApi();
+        var settings = api.makeClientProfileSettings(profile);
+        String saved = application.runtimeSettings.gameJavaPaths.get(profile.getUUID().toString());
+        finishJavaCheck(profile, settings,
+                api.getAvailableJava().thenApplyAsync(candidates -> LocalGameJava.find(settings, saved, candidates)),
+                "javaMissing", false);
+    }
+
+    private void finishJavaCheck(ProfileFeatureAPI.ClientProfile profile, LauncherBackendAPI.ClientProfileSettings settings,
+                                 CompletableFuture<LauncherBackendAPI.Java> check, String message, boolean remember) {
+        checkingJava = true;
+        check.whenComplete((java, error) -> contextHelper.runInFxThread(() -> {
+            checkingJava = false;
+            if (application.getCurrentScene() != this || application.profileService.getCurrentProfile() != profile) return;
+            if (error != null) {
+                errorHandle(error);
+            } else if (java == null) {
+                showJavaHelp(profile, settings, message);
+            } else {
+                if (remember) application.runtimeSettings.gameJavaPaths.put(profile.getUUID().toString(), java.getPath().toString());
+                settings.setSelectedJava(java);
+                downloadClient(profile, settings);
+            }
+        }));
+    }
+
+    private void showJavaHelp(ProfileFeatureAPI.ClientProfile profile, LauncherBackendAPI.ClientProfileSettings settings,
+                              String message) {
+        var guide = new ButtonType(t("javaGuide"));
+        var choose = new ButtonType(t("javaChoose"));
+        var cancel = new ButtonType(t("cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
+        var owner = layout.getScene().getWindow();
+        int recommended = profile instanceof ClientProfile configured ? configured.getRecommendJavaVersion() : 21;
+        var dialog = new Alert(Alert.AlertType.WARNING, t(message, recommended), guide, choose, cancel);
+        dialog.initOwner(owner);
+        dialog.setTitle(t("javaTitle"));
+        dialog.setHeaderText(null);
+        var action = dialog.showAndWait().orElse(cancel);
+        if (action == guide) application.openURL(LocalGameJava.GUIDE_URL);
+        if (action != choose) return;
+
+        var picker = new FileChooser();
+        picker.setTitle(t("javaChoose"));
+        var file = picker.showOpenDialog(owner);
+        if (file == null) return;
+        finishJavaCheck(profile, settings,
+                CompletableFuture.supplyAsync(() -> LocalGameJava.checkPicked(settings, file.toPath())), "javaInvalid", true);
+    }
+
+    private void downloadClient(ProfileFeatureAPI.ClientProfile profile, LauncherBackendAPI.ClientProfileSettings settings) throws Exception {
+        switchScene(application.gui.updateScene);
+        LauncherBackendAPIHolder.getApi().downloadProfile(profile, settings, application.gui.updateScene.makeDownloadCallback())
+                .thenAccept(readyProfile -> contextHelper.runInFxThread(() -> {
                     switchScene(application.gui.debugScene);
                     application.gui.debugScene.run(readyProfile);
-                }).handle((success, error) -> {
-                    if(error != null) {
-                        errorHandle(error);
-                    }
+                })).exceptionally(error -> {
+                    contextHelper.runInFxThread(() -> errorHandle(error));
                     return null;
                 });
-        }).exceptionally(e -> {
-                contextHelper.runInFxThread(() -> {
-                    errorHandle(e);
-                });
-                return null;
-            });
-
-        });
-        /*application.launchService.launchClient().thenAccept((clientInstance -> {
-            if (application.runtimeSettings.globalSettings.debugAllClients || clientInstance.getSettings().debug) {
-                contextHelper.runInFxThread(() -> {
-                    try {
-                        switchScene(application.gui.debugScene);
-                        application.gui.debugScene.onClientInstance(clientInstance);
-                    } catch (Exception ex) {
-                        errorHandle(ex);
-                    }
-                });
-            } else {
-                clientInstance.start();
-                clientInstance.getOnWriteParamsFuture().thenAccept((ok) -> {
-                    logger.info("Params write successful. Exit...");
-                    Platform.exit();
-                }).exceptionally((ex) -> {
-                    contextHelper.runInFxThread(() -> errorHandle(ex));
-                    return null;
-                });
-            }
-        })).exceptionally((ex) -> {
-            contextHelper.runInFxThread(() -> errorHandle(ex));
-            return null;
-        });*/
     }
 
     @Override

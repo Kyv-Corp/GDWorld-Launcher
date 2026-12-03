@@ -19,7 +19,7 @@ GDWorld extensions are distributed under GPLv3. Upstream licenses and copyright 
 
 ## How the launcher works
 
-The launcher signs in to GDWorld through Gravit and UnicoreCMS, obtains the pack profile, checks/downloads its files and Java, then starts Minecraft. The account panel reuses the current session to upload/reset skins and capes through the GDWorld API. Mini-games run locally without network access. The launcher settings support Russian, English, Ukrainian, Belarusian and Polish.
+The launcher signs in to GDWorld through Gravit and UnicoreCMS, obtains the pack profile and checks for a compatible local Java before downloading game files. The [Java guide](https://gd-network.ddns.net/java) covers Azul Zulu 21 with JavaFX and selecting an existing runtime. The account panel reuses the current session to upload/reset skins and capes through the GDWorld API. Mini-games run locally without network access. The launcher settings support Russian, English, Ukrainian, Belarusian and Polish.
 
 Project website: [gd-network.ddns.net](https://gd-network.ddns.net). Microsoft/LittleSkin sign-in is not configured. Private CMS implementation, player databases and private keys are not part of this client repository.
 
@@ -35,7 +35,7 @@ The script copies pristine upstream sources into `build`, adds GDWorld sources a
 
 For a full core build, use `vendor/launcher`, first copy `vendor/launcher-modules` into `vendor/launcher/modules`, then run its normal `./gradlew installDist`. See the [official LaunchServer setup guide](https://gravitlauncher.com/quickstart). Install the built JavaRuntime and theme, add `-keep class pro.gravit.launcher.gui.components.LoadingGames { *; }` to ProGuard, configure your own authentication, certificate and project address, then run `build` in LaunchServer. `config/JavaRuntime.json` provides sample public UI settings.
 
-The Windows EXE combines official Prestarter2.1.0 with the signed JAR. `UPSTREAM.json` pins the original Prestarter.exe SHA-256, matching its official release; Rust sources are in `vendor/prestarter`.
+The Windows EXE combines GDWorld's Prestarter, based on Prestarter2.1.0, with the signed JAR. Build the Windows bootstrap from `vendor/prestarter` with `yarn install --frozen-lockfile` and `yarn tauri build --no-bundle` on Windows. Use the resulting EXE as LaunchServer's Prestarter input. `UPSTREAM.json` records the official binary and revision used as the starting point.
 
 Production GDWorld binaries use the project signing key and Gravit's normal obfuscator. A self-build uses your own keys/settings, so byte-for-byte reproducibility with the release is not promised. `PatchRuntime.java` also documents the exact binary-overlay installation logic for the official JavaRuntime.jar; the primary build path here compiles from source.
 

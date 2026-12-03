@@ -12,9 +12,9 @@
   "app": {
     "windows": [
       {
-        "title": "GravitLauncher Prestarter",
-        "width": 512,
-        "height": 300,
+        "title": "GDWorld Launcher",
+        "width": 560,
+        "height": 320,
         "decorations": false,
         "shadow": false,
         "resizable": false,

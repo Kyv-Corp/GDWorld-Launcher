@@ -77,3 +77,8 @@ checkFiles|Downloading and checking files|Скачивание и проверк
 downloadError|Download failed — see details above|Ошибка загрузки — подробности выше|Помилка завантаження — подробиці вище|Памылка загрузкі — падрабязнасці вышэй|Błąd pobierania — szczegóły powyżej
 settingName|Name|Имя|Назва|Назва|Nazwa
 settingDescription|Description|Описание|Опис|Апісанне|Opis
+javaTitle|Java for GDWorld|Java для GDWorld|Java для GDWorld|Java для GDWorld|Java dla GDWorld
+javaMissing|Install Java %s or choose an existing installation to play.|Чтобы играть, установите Java %s или выберите уже установленную версию.|Щоб грати, установіть Java %s або виберіть уже встановлену версію.|Каб гуляць, усталюйце Java %s або выберыце ўжо ўсталяваную версію.|Aby zagrać, zainstaluj Javę %s lub wybierz istniejącą instalację.
+javaInvalid|This file is not a compatible Java executable. Choose Java %s for your computer.|Этот файл не запускает подходящую Java. Выберите Java %s для вашего компьютера.|Цей файл не запускає сумісну Java. Виберіть Java %s для свого комп’ютера.|Гэты файл не запускае сумяшчальную Java. Выберыце Java %s для свайго камп’ютара.|Ten plik nie uruchamia zgodnej Javy. Wybierz Javę %s dla swojego komputera.
+javaGuide|Open installation guide|Открыть гайд|Відкрити посібник|Адкрыць дапаможнік|Otwórz instrukcję
+javaChoose|Choose Java|Выбрать Java|Вибрати Java|Выбраць Java|Wybierz Javę
