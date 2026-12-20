@@ -4,8 +4,7 @@
   "version": "2.1.0",
   "identifier": "com.gravitlauncher.prestarter",
   "build": {
-    "beforeDevCommand": "yarn dev",
-    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "yarn build",
     "beforeBuildCommand": "yarn build",
     "frontendDist": "../build"
   },
