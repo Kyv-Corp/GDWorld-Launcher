@@ -1,0 +1,36 @@
+name: Build Windows Prestarter
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/prestarter.yml'
+      - 'vendor/prestarter/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: vendor/prestarter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global yarn@1.22.22
+      - run: rustup default stable-x86_64-pc-windows-msvc
+      - run: yarn install --frozen-lockfile
+      - run: yarn tauri build --no-bundle --target x86_64-pc-windows-msvc
+      - name: Stage bootstrap
+        shell: pwsh
+        run: |
+          $bin = Get-ChildItem src-tauri/target/x86_64-pc-windows-msvc/release -Filter Prestarter.exe
+          if (!$bin) { throw 'Prestarter.exe missing' }
+          Copy-Item $bin.FullName "$env:RUNNER_TEMP/Prestarter.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-prestarter
+          path: ${{ runner.temp }}/Prestarter.exe
+          if-no-files-found: error
