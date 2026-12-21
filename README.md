@@ -21,6 +21,8 @@ GDWorld extensions are distributed under GPLv3. Upstream licenses and copyright 
 
 The launcher signs in to GDWorld through Gravit and UnicoreCMS, obtains the pack profile and checks for a compatible local Java before downloading game files. The [Java guide](https://gd-network.ddns.net/java) covers Azul Zulu 21 with JavaFX and selecting an existing runtime. The account panel reuses the current session to upload/reset skins and capes through the GDWorld API. Mini-games run locally without network access. The launcher settings support Russian, English, Ukrainian, Belarusian and Polish.
 
+Signed-in players can choose **All the Mods 10** or **All the Mods 10 Lite**. Both use the same server. Lite keeps the game content and ships without shader packs and several visual mods. Auto Enter is on by default for both profiles. If a previously saved profile opens at the Minecraft menu, enable **Auto Enter** in its launcher settings.
+
 Project website: [gd-network.ddns.net](https://gd-network.ddns.net). Microsoft/LittleSkin sign-in is not configured. Private CMS implementation, player databases and private keys are not part of this client repository.
 
 ## Building from source
