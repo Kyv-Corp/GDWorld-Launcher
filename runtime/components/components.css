@@ -39,7 +39,6 @@
 #nameServer {
     -fx-text-fill: -fx-colors-text;
     -fx-font-size: 20px;
-    -fx-wrap-text: false;
     -fx-font-weight: bold;
 }
 #nameServer:hover {
