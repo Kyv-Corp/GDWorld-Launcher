@@ -56,7 +56,7 @@ public class UserBlock extends FxComponent {
         avatar.setImage(originalAvatarImage);
         resetAvatar();
         LookupHelper.<Hyperlink>lookupIfPossible(layout, "#cabinet").ifPresent(link ->
-            link.setOnAction(event -> NativeCabinet.open(application, currentStage.getStage())));
+            link.setOnAction(event -> application.openURL("https://gd-network.ddns.net/cabinet")));
         TextureUploadExtension extension = LauncherBackendAPIHolder.getApi().getExtension(TextureUploadExtension.class);
         if(extension != null) {
             LookupHelper.<Button>lookupIfPossible(layout, "#customization").ifPresent((h) -> {
