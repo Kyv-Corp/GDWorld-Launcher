@@ -20,14 +20,13 @@
         <LoadingGames id="loadingGames" AnchorPane.leftAnchor="0.0" AnchorPane.topAnchor="0.0" AnchorPane.bottomAnchor="0.0" />
         <AnchorPane styleClass="download-panel" AnchorPane.leftAnchor="360.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0" AnchorPane.bottomAnchor="0.0">
             <Label text="%gdworld.prepareGame" styleClass="download-caption" AnchorPane.leftAnchor="16.0" AnchorPane.topAnchor="15.0" />
-            <TextArea id="outputUpdate" editable="false" wrapText="true" AnchorPane.leftAnchor="12.0" AnchorPane.rightAnchor="12.0" AnchorPane.topAnchor="43.0" AnchorPane.bottomAnchor="99.0" />
-            <Label text="%gdworld.checkFiles" styleClass="download-caption" AnchorPane.leftAnchor="16.0" AnchorPane.bottomAnchor="71.0" />
-            <ProgressBar id="progress" prefHeight="8.0" progress="0.0" AnchorPane.leftAnchor="16.0" AnchorPane.rightAnchor="16.0" AnchorPane.bottomAnchor="51.0" />
+            <TextArea id="outputUpdate" editable="false" wrapText="true" AnchorPane.leftAnchor="12.0" AnchorPane.rightAnchor="12.0" AnchorPane.topAnchor="43.0" AnchorPane.bottomAnchor="116.0" />
+            <Label id="volume" text="%gdworld.checkFiles" styleClass="download-caption" wrapText="true" AnchorPane.leftAnchor="16.0" AnchorPane.rightAnchor="16.0" AnchorPane.bottomAnchor="71.0" />
+            <ProgressBar id="progress" prefHeight="8.0" progress="-1.0" AnchorPane.leftAnchor="16.0" AnchorPane.rightAnchor="16.0" AnchorPane.bottomAnchor="51.0" />
             <StackPane id="update-detail" alignment="CENTER_LEFT" prefHeight="25.0" AnchorPane.leftAnchor="16.0" AnchorPane.rightAnchor="16.0" AnchorPane.bottomAnchor="14.0">
                 <HBox id="speedOn" alignment="CENTER_LEFT" spacing="7.0">
-                    <Label id="speed" text="0" />
-                    <Label id="speed-text" text="MB/S" />
-                    <Label id="volume" text="" />
+                    <Label id="speed" />
+                    <Label id="speed-text" visible="false" managed="false" />
                 </HBox>
                 <Label id="speedErr" styleClass="speedError" text="%gdworld.downloadError" visible="false" />
             </StackPane>
