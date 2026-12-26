@@ -2,6 +2,7 @@ package pro.gravit.launcher.runtime;
 
 import pro.gravit.launcher.base.Launcher;
 import pro.gravit.launcher.base.LauncherConfig;
+import pro.gravit.launcher.core.LauncherDiagnostics;
 import pro.gravit.launcher.core.LauncherInject;
 import pro.gravit.launcher.core.LauncherNetworkAPI;
 import pro.gravit.launcher.start.ClientLauncherWrapper;
@@ -27,31 +28,29 @@ public class LauncherEngineWrapper {
 
     public static Map<String, String> applyLoggerSettings(String[] arguments) {
         Map<String, String> map = new HashMap<>();
-        LauncherConfig config = Launcher.getConfig();
-        {
-            List<String> argsList = List.of(arguments);
-            boolean isEnabledDebug = false;
-            if(argsList.contains("--dev") && !config.environment.equals(LauncherConfig.LauncherEnvironment.PROD)) {
+        List<String> args = List.of(arguments);
+        boolean diagnostics = Boolean.getBoolean(LauncherDiagnostics.PROPERTY);
+        if (diagnostics) {
+            map.put("org.slf4j.simpleLogger.defaultLogLevel", "debug");
+            map.put("org.slf4j.simpleLogger.logFile", "System.err");
+            map.put("org.slf4j.simpleLogger.dateTimeFormat", "yyyy-MM-dd HH:mm:ss.SSS");
+        } else {
+            var environment = Launcher.getConfig().environment;
+            if (args.contains("--dev") && environment != LauncherConfig.LauncherEnvironment.PROD) {
                 map.put("org.slf4j.simpleLogger.defaultLogLevel", "trace");
-                isEnabledDebug = true;
-            } else if(argsList.contains("--debug")) {
+            } else if (args.contains("--debug")) {
                 map.put("org.slf4j.simpleLogger.defaultLogLevel", "debug");
-                isEnabledDebug = true;
             } else {
                 map.put("org.slf4j.simpleLogger.defaultLogLevel", "info");
             }
-            if(argsList.contains("--output")) {
-                map.put("org.slf4j.simpleLogger.logFile", "Launcher.log");
-            } else {
-                map.put("org.slf4j.simpleLogger.logFile", "System.out");
-            }
-            if(!config.environment.equals(LauncherConfig.LauncherEnvironment.DEV)) {
+            map.put("org.slf4j.simpleLogger.logFile", args.contains("--output") ? "Launcher.log" : "System.out");
+            map.put("org.slf4j.simpleLogger.dateTimeFormat", "HH:mm:ss:SSS");
+            if (environment != LauncherConfig.LauncherEnvironment.DEV) {
                 map.put("org.slf4j.simpleLogger.showLogName", "false");
                 map.put("org.slf4j.simpleLogger.showThreadName", "false");
             }
-            map.put("org.slf4j.simpleLogger.showDateTime", "true");
-            map.put("org.slf4j.simpleLogger.dateTimeFormat", "HH:mm:ss:SSS");
         }
+        map.put("org.slf4j.simpleLogger.showDateTime", "true");
         map.put("launcher.useSlf4j", "true");
         for(var e : map.entrySet()) {
             System.setProperty(e.getKey(), e.getValue());
@@ -69,10 +68,20 @@ public class LauncherEngineWrapper {
         modules.add("jdk.jsobject"); // https://bugs.openjdk.org/browse/JDK-8338249
     }
     public static void main(String[] args) throws Throwable {
+        boolean diagnostics = LauncherDiagnostics.configure(args);
+        long started = System.nanoTime();
+        LauncherDiagnostics.log("Launcher engine bootstrap started");
         if (alwaysUseRelauncher && !Boolean.getBoolean(ClientLauncherWrapper.WRAPPED_LAUNCH_PROPERTY)) {
             System.setProperty(ClientLauncherWrapper.BRIDGED_FROM_ENGINE_PROPERTY, "true");
             ClientLauncherWrapper.main(args);
             return;
+        }
+        if (diagnostics) {
+            try {
+                LauncherDiagnostics.redirectErrors();
+            } catch (java.io.IOException e) {
+                System.err.println("Could not open launcher diagnostics: " + e);
+            }
         }
         applyLoggerSettings(args);
         ModuleLaunch launch = new ModuleLaunch();
@@ -100,6 +109,7 @@ public class LauncherEngineWrapper {
             if(javafxModule.isEmpty()) {
                 // We probably failed to resolve javafx modules, try re-launch
                 if(!Boolean.getBoolean(ClientLauncherWrapper.WRAPPED_LAUNCH_PROPERTY)) {
+                    LauncherDiagnostics.log("JavaFX modules unavailable, relaunching with Java discovery");
                     System.setProperty(ClientLauncherWrapper.BRIDGED_FROM_ENGINE_PROPERTY, "true");
                     ClientLauncherWrapper.main(args);
                     return;
@@ -107,13 +117,23 @@ public class LauncherEngineWrapper {
             }
         } catch (Throwable e) {
             // We probably failed to resolve javafx modules, try re-launch
+            LauncherDiagnostics.log("Launcher module resolution failed: " + e.getClass().getName());
             if(!Boolean.getBoolean(ClientLauncherWrapper.WRAPPED_LAUNCH_PROPERTY)) {
                 System.setProperty(ClientLauncherWrapper.BRIDGED_FROM_ENGINE_PROPERTY, "true");
                 ClientLauncherWrapper.main(args);
                 return;
             }
+            if (diagnostics) e.printStackTrace(System.err);
             throw e;
         }
-        launch.launch(LauncherEngine.class.getName(), null, List.of(args));
+        LauncherDiagnostics.log("Launcher modules resolved in " + LauncherDiagnostics.elapsedMillis(started)
+                + " ms (" + failedModules + " JavaFX module JARs outside the Java lib directory)");
+        try {
+            launch.launch(LauncherEngine.class.getName(), null, List.of(args));
+        } catch (Throwable e) {
+            LauncherDiagnostics.log("Launcher engine failed: " + e.getClass().getName());
+            if (diagnostics) e.printStackTrace(System.err);
+            throw e;
+        }
     }
 }

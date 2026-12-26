@@ -136,7 +136,7 @@ public class ServerInfoScene extends FxScene implements SceneSupportUserBlock {
                     switchScene(application.gui.debugScene);
                     application.gui.debugScene.run(readyProfile);
                 })).exceptionally(error -> {
-                    contextHelper.runInFxThread(() -> errorHandle(error));
+                    contextHelper.runInFxThread(() -> application.gui.updateScene.errorHandle(error));
                     return null;
                 });
     }

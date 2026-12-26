@@ -110,6 +110,7 @@ public class LauncherEngine {
     }
 
     public static void main(String... args) throws Throwable {
+        logger.debug("Initializing launcher engine");
         JVMHelper.checkStackTrace(LauncherEngineWrapper.class);
         JVMHelper.verifySystemProperties(Launcher.class, false);
         {
@@ -131,6 +132,7 @@ public class LauncherEngine {
         LauncherEngine.modulesManager.loadModule(new LauncherBackendModule());
         LauncherConfig.initModules(LauncherEngine.modulesManager);
         LauncherEngine.modulesManager.initModules(null);
+        logger.debug("Launcher modules initialized");
         // Start Launcher
         initGson(LauncherEngine.modulesManager);
         ConsoleManager.initConsole();
@@ -187,6 +189,7 @@ public class LauncherEngine {
         runtimeProvider = event.runtimeProvider;
         if (runtimeProvider == null) runtimeProvider = basicRuntimeProvider.getConstructor().newInstance();
         runtimeProvider.init(clientInstance);
+        logger.debug("Runtime provider initialized, starting launcher API");
         //runtimeProvider.preLoad();
         LauncherAPIInitializer.initialize(modulesManager, config, List.of(LauncherAPIInitializer.Flag.ENABLE_AUTO_REFRESH));
         //
@@ -196,7 +199,7 @@ public class LauncherEngine {
         registerCommands();
         LauncherEngine.modulesManager.invokeEvent(new ClientEngineInitPhase(this));
         runtimeProvider.preLoad();
-        logger.debug("Dir: {}", DirBridge.dir);
+        logger.debug("Launcher API initialized, opening UI with data directory {}", DirBridge.dir);
         runtimeProvider.run(args);
     }
 

@@ -1,9 +1,9 @@
 {
-  "build_id": "c844cd16c4b111fceedc88dcb12e77511157922cc6e5f32b6db72868979e7721",
-  "tag": "gdworld-c844cd16c4b111fc",
-  "created_at": "2026-12-23T08:41:47Z",
+  "build_id": "e04cc9bc37d2cc3118daf6524b661ffe8094da4419828d1632f11a3b8e31bb0c",
+  "tag": "gdworld-e04cc9bc37d2cc31",
+  "created_at": "2026-12-26T18:29:49Z",
   "binaries": {
-    "Launcher.jar": "738ec16c347c47385ba8ec8ffb2642977f7e3c74178d0f9aa5890f5807e5a3c8",
-    "Launcher.exe": "295a4636f6485a259b18ececd8d1a413f44692c21a770deb61cdb2da680aecfd"
+    "Launcher.jar": "8bcc1ddd54e25132443398592c607e608028340a2bb55107927e55609acdb1aa",
+    "Launcher.exe": "19eacff162be7391800322140c85607f5116e9b02ffad4cd59d91e77a6f80d9a"
   }
 }

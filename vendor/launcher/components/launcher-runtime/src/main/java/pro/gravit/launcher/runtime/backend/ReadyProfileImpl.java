@@ -163,6 +163,7 @@ public class ReadyProfileImpl implements LauncherBackendAPI.ReadyProfile {
 
     private void readIOLoop() throws IOException, InterruptedException {
         nativeProcess = process.getProcess();
+        logger.debug("Game JVM started with PID {}", nativeProcess.pid());
         callback.onCanTerminate(this::terminate);
         InputStream stream = nativeProcess.getInputStream();
         byte[] buf = IOHelper.newBuffer();
@@ -172,8 +173,10 @@ public class ReadyProfileImpl implements LauncherBackendAPI.ReadyProfile {
             }
         } catch (EOFException ignored) {
         }
-        if (nativeProcess.isAlive()) {
-            int code = nativeProcess.waitFor();
+        boolean reportExit = nativeProcess.isAlive();
+        int code = nativeProcess.waitFor();
+        logger.debug("Game JVM exited with code {}", code);
+        if (reportExit) {
             callback.onFinished(code);
         }
     }
@@ -211,6 +214,7 @@ public class ReadyProfileImpl implements LauncherBackendAPI.ReadyProfile {
             process.runWriteParams(new InetSocketAddress("127.0.0.1", Launcher.getConfig().clientPort));
             callback.onReadyToExit();
         } catch (Throwable e) {
+            logger.debug("Could not send game startup parameters ({})", e.getClass().getName());
             terminate();
         }
     }
@@ -219,6 +223,7 @@ public class ReadyProfileImpl implements LauncherBackendAPI.ReadyProfile {
         try {
             bridge = process.runAuthlibBridgeServer(new InetSocketAddress("127.0.0.1", Launcher.getConfig().clientPort));
         } catch (Throwable e) {
+            logger.debug("Could not start game session bridge ({})", e.getClass().getName());
             terminate();
         }
     }

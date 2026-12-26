@@ -74,6 +74,7 @@ public class UpdateScene extends FxScene {
 
     @Override
     public void reset() {
+        downloader.stopCheckProgress();
         progressBar.progressProperty().setValue(0);
         logOutput.setText("");
         volume.setText("");
@@ -85,6 +86,7 @@ public class UpdateScene extends FxScene {
 
     @Override
     public void errorHandle(Throwable e) {
+        downloader.stopCheckProgress();
         if(e instanceof CompletionException) {
             e = e.getCause();
         }

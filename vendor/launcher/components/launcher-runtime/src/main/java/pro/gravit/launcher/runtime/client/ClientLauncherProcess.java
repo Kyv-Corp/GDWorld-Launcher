@@ -3,6 +3,7 @@ package pro.gravit.launcher.runtime.client;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pro.gravit.launcher.base.Launcher;
+import pro.gravit.launcher.core.LauncherDiagnostics;
 import pro.gravit.launcher.base.LauncherConfig;
 import pro.gravit.launcher.base.events.request.AuthRequestEvent;
 import pro.gravit.launcher.client.ClientLauncherEntryPoint;
@@ -220,6 +221,9 @@ public class ClientLauncherProcess {
             processArgs.add("-cp");
             processArgs.add(String.join(getPathSeparator(), systemClassPath));
         }
+        if (Boolean.getBoolean(LauncherDiagnostics.PROPERTY)) {
+            processArgs.add(JVMHelper.jvmProperty(LauncherDiagnostics.PROPERTY, "true"));
+        }
         processArgs.add(mainClass);
         processArgs.addAll(systemClientArgs);
         synchronized (waitWriteParams) {
@@ -227,8 +231,7 @@ public class ClientLauncherProcess {
                 waitWriteParams.wait(1000);
             }
         }
-        if (true)
-            logger.debug("Commandline: {}", Arrays.toString(processArgs.toArray()));
+        logger.debug("Starting game JVM {} in {}", executeFile, workDir);
         ProcessBuilder processBuilder = new ProcessBuilder(processArgs);
         EnvHelper.addEnv(processBuilder);
         if(JVMHelper.OS_TYPE == JVMHelper.OS.LINUX){

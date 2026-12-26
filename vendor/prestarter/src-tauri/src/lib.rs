@@ -10,6 +10,8 @@ const GUIDE_URL: &str = "https://gd-network.ddns.net/java";
 #[tauri::command]
 async fn launch_java(app: tauri::AppHandle, manual: bool) -> Result<&'static str, &'static str> {
     tauri::async_runtime::spawn_blocking(move || {
+        let started = std::time::Instant::now();
+        config::debug(if manual { "Choosing Java manually" } else { "Searching for launcher Java" });
         let java = if manual {
             let picker = app.dialog().file();
             #[cfg(windows)]
@@ -25,6 +27,7 @@ async fn launch_java(app: tauri::AppHandle, manual: bool) -> Result<&'static str
             };
             java
         };
+        config::debug(format_args!("Launcher Java selected in {} ms: {}", started.elapsed().as_millis(), java.display()));
         if let Err(error) = runner::relaunch_using_java(&java) {
             config::log(format_args!("Could not start Java at {}: {error}", java.display()));
             return "failed";
@@ -54,10 +57,12 @@ fn close_app(app: tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    config::debug("Native launcher starting");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            config::debug("Native launcher UI initialized");
             if let Some(window) = app.get_webview_window("main") {
                 window.show()?;
             }

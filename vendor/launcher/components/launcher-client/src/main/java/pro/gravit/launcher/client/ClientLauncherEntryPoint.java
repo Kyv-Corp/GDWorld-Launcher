@@ -3,6 +3,7 @@ package pro.gravit.launcher.client;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pro.gravit.launcher.base.Launcher;
+import pro.gravit.launcher.core.LauncherDiagnostics;
 import pro.gravit.launcher.base.LauncherConfig;
 import pro.gravit.launcher.base.api.AuthService;
 import pro.gravit.launcher.base.api.ClientService;
@@ -69,6 +70,7 @@ public class ClientLauncherEntryPoint {
     }
 
     public static void main(String[] args) {
+        LauncherDiagnostics.log("Game launcher entry point started");
         JVMHelper.verifySystemProperties(ClientLauncherEntryPoint.class, true);
         EnvHelper.checkDangerousParams();
         JVMHelper.checkStackTrace(ClientLauncherEntryPoint.class);
@@ -174,6 +176,8 @@ public class ClientLauncherEntryPoint {
         FileNameMatcher assetMatcher = profile.getAssetUpdateMatcher();
         FileNameMatcher clientMatcher = profile.getClientUpdateMatcher();
         Path javaDir = Paths.get(System.getProperty("java.home"));
+        long monitorStarted = System.nanoTime();
+        LauncherDiagnostics.log("Registering game file monitors");
         try (DirWatcher assetWatcher = new DirWatcher(assetDir, params.assetHDir, assetMatcher, true);
              DirWatcher clientWatcher = new DirWatcher(clientDir, params.clientHDir, clientMatcher, true);
              DirWatcher javaWatcher = params.javaHDir == null ? null : new DirWatcher(javaDir, params.javaHDir, null, true)) {
@@ -188,11 +192,13 @@ public class ClientLauncherEntryPoint {
             CommonHelper.newThread("Client Directory Watcher", true, clientWatcher).start();
             if (javaWatcher != null)
                 CommonHelper.newThread("Java Directory Watcher", true, javaWatcher).start();
+            LauncherDiagnostics.log("File monitors registered in " + LauncherDiagnostics.elapsedMillis(monitorStarted) + " ms");
             verifyHDir(assetDir, params.assetHDir, assetMatcher, false, false);
             verifyHDir(clientDir, params.clientHDir, clientMatcher, false, true);
             if (javaWatcher != null)
                 verifyHDir(javaDir, params.javaHDir, null, false, true);
             modulesManager.invokeEvent(new ClientProcessLaunchEvent(params));
+            LauncherDiagnostics.log("Starting Minecraft loader for " + profile.getTitle());
             launch(profile, params);
         }
     }
@@ -202,8 +208,12 @@ public class ClientLauncherEntryPoint {
         //    matcher = matcher.verifyOnly();
 
         // Hash directory and compare (ignore update-only matcher entries, it will break offline-mode)
+        long started = System.nanoTime();
+        LauncherDiagnostics.log("Startup file verification started: " + dir);
         HashedDir currentHDir = new HashedDir(dir, matcher, true, digest);
         HashedDir.Diff diff = hdir.diff(currentHDir, matcher);
+        LauncherDiagnostics.log("Startup file verification took " + LauncherDiagnostics.elapsedMillis(started)
+                + " ms: " + dir);
         AtomicReference<String> latestPath = new AtomicReference<>("unknown");
         if (!diff.mismatch.isEmpty() || (checkExtra && !diff.extra.isEmpty())) {
             diff.extra.walk(File.separator, (e, k, v) -> {

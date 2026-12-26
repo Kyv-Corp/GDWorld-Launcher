@@ -179,6 +179,12 @@ public interface LauncherBackendAPI {
 
         }
 
+        /** Number of local files inspected since the beginning of the current hashing stage. */
+        @LauncherNetworkAPI
+        public void onFilesChecked(long count) {
+
+        }
+
         public void onCanCancel(Runnable cancel) {
 
         }

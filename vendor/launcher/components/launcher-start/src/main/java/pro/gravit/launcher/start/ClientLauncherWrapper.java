@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pro.gravit.launcher.base.Launcher;
 import pro.gravit.launcher.base.LauncherConfig;
+import pro.gravit.launcher.core.LauncherDiagnostics;
 import pro.gravit.launcher.core.LauncherInject;
 import pro.gravit.utils.Version;
 import pro.gravit.utils.helper.*;
@@ -41,6 +42,9 @@ public class ClientLauncherWrapper {
     }
 
     public static void main(String[] arguments) throws IOException, InterruptedException {
+        boolean diagnostics = LauncherDiagnostics.configure(arguments);
+        long started = System.nanoTime();
+        LauncherDiagnostics.log("Java bootstrap started");
         LogHelper.printVersion("Launcher");
         LogHelper.printLicense("Launcher");
         if (!Boolean.getBoolean(BRIDGED_FROM_ENGINE_PROPERTY)) {
@@ -59,6 +63,7 @@ public class ClientLauncherWrapper {
         if (waitProcess) context.processBuilder.inheritIO();
 
         context.javaVersion = null;
+        LauncherDiagnostics.log("Looking for launcher Java");
         try {
             if (!noJavaCheck) {
                 List<JavaHelper.JavaVersion> javaVersions = JavaHelper.findJava();
@@ -95,6 +100,8 @@ public class ClientLauncherWrapper {
             System.exit(0);
         }
 
+        LauncherDiagnostics.log("Launcher Java " + context.javaVersion.version + " selected in "
+                + LauncherDiagnostics.elapsedMillis(started) + " ms");
         context.executePath = IOHelper.resolveJavaBin(context.javaVersion.jvmDir);
         String pathLauncher = IOHelper.getCodeSource(ClientLauncherWrapper.class).toString();
         context.mainClass = "pro.gravit.launcher.runtime.LauncherEngineWrapper";
@@ -112,6 +119,7 @@ public class ClientLauncherWrapper {
         EnvHelper.addEnv(context.processBuilder);
         modulesManager.callWrapper(context);
         context.jvmProperties.put(WRAPPED_LAUNCH_PROPERTY, "true");
+        if (diagnostics) context.jvmProperties.put(LauncherDiagnostics.PROPERTY, "true");
         // ---------
         List<String> args = new ArrayList<>(16);
         args.add(context.executePath.toAbsolutePath().toString());
@@ -131,13 +139,20 @@ public class ClientLauncherWrapper {
         }
         args.add(context.mainClass);
         args.addAll(context.clientArgs);
-        logger.debug("Commandline: " + args);
         context.processBuilder.command(args);
-        Process process = context.processBuilder.start();
+        Process process;
+        try {
+            process = context.processBuilder.start();
+        } catch (IOException e) {
+            LauncherDiagnostics.log("Could not start launcher JVM: " + e);
+            throw e;
+        }
+        LauncherDiagnostics.log("Launcher JVM started with PID " + process.pid());
         if (!waitProcess) {
             Thread.sleep(3000);
             if (!process.isAlive()) {
                 int errorcode = process.exitValue();
+                LauncherDiagnostics.log("Launcher JVM exited with code " + errorcode);
                 if (errorcode != 0)
                     logger.error("Process exit with error code: {}", errorcode);
                 else
@@ -146,7 +161,8 @@ public class ClientLauncherWrapper {
                 logger.debug("Process started success");
             }
         } else {
-            process.waitFor();
+            int exitCode = process.waitFor();
+            LauncherDiagnostics.log("Launcher JVM exited with code " + exitCode);
         }
     }
 

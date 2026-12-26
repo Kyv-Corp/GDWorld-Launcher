@@ -16,6 +16,7 @@ import pro.gravit.utils.helper.IOHelper;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 public class GlobalSettingsScene extends BaseSettingsScene {
@@ -113,5 +114,27 @@ public class GlobalSettingsScene extends BaseSettingsScene {
         RuntimeSettings.GlobalSettings settings = application.runtimeSettings.globalSettings;
         add("PrismVSync", settings.prismVSync, (value) -> settings.prismVSync = value, false);
         add("DebugAllClients", settings.debugAllClients, (value) -> settings.debugAllClients = value, false);
+        String diagnosticsFlag = System.getProperty("gdworld.launcher.debug.flag");
+        if (diagnosticsFlag != null) {
+            Path flag = Path.of(diagnosticsFlag);
+            String name = application.getTranslation("runtime.scenes.settings.properties.launcherdiagnostics.name",
+                    "Launcher diagnostics");
+            String description = application.getTranslation("runtime.scenes.settings.properties.launcherdiagnostics.description",
+                    "Write detailed logs after restarting the launcher. Log: %s")
+                    .formatted(flag.resolveSibling("Launcher-debug.log"));
+            add(name, description, Files.isRegularFile(flag), enabled -> {
+                try {
+                    if (enabled) {
+                        Files.createDirectories(flag.getParent());
+                        Files.writeString(flag, "");
+                    } else {
+                        Files.deleteIfExists(flag);
+                    }
+                } catch (IOException e) {
+                    reset();
+                    errorHandle(e);
+                }
+            }, false);
+        }
     }
 }

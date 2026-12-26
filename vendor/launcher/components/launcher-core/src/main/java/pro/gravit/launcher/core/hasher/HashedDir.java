@@ -14,6 +14,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import java.util.Map.Entry;
+import java.util.function.LongConsumer;
 
 public final class HashedDir extends HashedEntry {
     @LauncherNetworkAPI
@@ -42,7 +43,12 @@ public final class HashedDir extends HashedEntry {
 
 
     public HashedDir(Path dir, FileNameMatcher matcher, boolean allowSymlinks, boolean digest) throws IOException {
-        IOHelper.walk(dir, new HashFileVisitor(dir, matcher, allowSymlinks, digest), true);
+        this(dir, matcher, allowSymlinks, digest, null);
+    }
+
+    public HashedDir(Path dir, FileNameMatcher matcher, boolean allowSymlinks, boolean digest,
+                     LongConsumer onFileChecked) throws IOException {
+        IOHelper.walk(dir, new HashFileVisitor(dir, matcher, allowSymlinks, digest, onFileChecked), true);
     }
 
     public Diff diff(HashedDir other, FileNameMatcher matcher) {
@@ -389,16 +395,20 @@ public final class HashedDir extends HashedEntry {
         private final FileNameMatcher matcher;
         private final boolean allowSymlinks;
         private final boolean digest;
+        private final LongConsumer onFileChecked;
+        private long checkedFiles;
         private final Deque<String> path = new LinkedList<>();
         private final Deque<HashedDir> stack = new LinkedList<>();
         // State
         private HashedDir current = HashedDir.this;
 
-        private HashFileVisitor(Path dir, FileNameMatcher matcher, boolean allowSymlinks, boolean digest) {
+        private HashFileVisitor(Path dir, FileNameMatcher matcher, boolean allowSymlinks, boolean digest,
+                                LongConsumer onFileChecked) {
             this.dir = dir;
             this.matcher = matcher;
             this.allowSymlinks = allowSymlinks;
             this.digest = digest;
+            this.onFileChecked = onFileChecked;
         }
 
         @Override
@@ -446,6 +456,7 @@ public final class HashedDir extends HashedEntry {
             path.add(IOHelper.getFileName(file));
             boolean doDigest = digest && (matcher == null || matcher.shouldUpdate(path));
             current.map.put(path.removeLast(), new HashedFile(file, attrs.size(), doDigest));
+            if (onFileChecked != null) onFileChecked.accept(++checkedFiles);
             return super.visitFile(file, attrs);
         }
     }

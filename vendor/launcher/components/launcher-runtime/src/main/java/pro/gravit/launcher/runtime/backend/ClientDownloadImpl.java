@@ -7,6 +7,7 @@ import pro.gravit.launcher.base.profiles.ClientProfile;
 import pro.gravit.launcher.base.profiles.optional.OptionalView;
 import pro.gravit.launcher.base.profiles.optional.actions.OptionalAction;
 import pro.gravit.launcher.base.profiles.optional.actions.OptionalActionFile;
+import pro.gravit.launcher.core.LauncherDiagnostics;
 import pro.gravit.launcher.core.api.LauncherAPIHolder;
 import pro.gravit.launcher.core.api.features.ProfileFeatureAPI;
 import pro.gravit.launcher.core.backend.LauncherBackendAPI;
@@ -42,6 +43,7 @@ public class ClientDownloadImpl {
         AtomicReference<DownloadedDir> clientRef = new AtomicReference<>();
         AtomicReference<DownloadedDir> assetRef = new AtomicReference<>();
         AtomicReference<DownloadedDir> javaRef = new AtomicReference<>();
+        logger.debug("Preparing profile {}", profile.getTitle());
         return LauncherAPIHolder.profile().changeCurrentProfile(profile)
                 .thenCompose(vv -> {
                     callback.onStartPhase(LauncherBackendAPI.DownloadCallback.UpdatePhase.CLIENT);
@@ -72,6 +74,7 @@ public class ClientDownloadImpl {
         Path assetIndexPath = targetDir.resolve("indexes").resolve(assetIndexString+".json");
         return LauncherAPIHolder.profile().fetchUpdateInfo(dirName).thenComposeAsync((response) -> {
                     callback.onStage(LauncherBackendAPI.DownloadCallback.STAGE_ASSET_VERIFY);
+                    logger.debug("Checking asset index {}", assetIndexString);
                     return verifyAssetIndex(assetIndexString, response, assetIndexPath, targetDir);
                 }, backend.executorService)
                     .thenApply(assetData -> {
@@ -129,13 +132,19 @@ public class ClientDownloadImpl {
     CompletableFuture<DownloadedDir> downloadDir(Path targetDir, ProfileFeatureAPI.UpdateInfo updateInfo, FileNameMatcher matcher, LauncherBackendAPI.DownloadCallback callback, Function<String, String> remap) {
         return CompletableFuture.supplyAsync(() -> {
             try {
+                long started = System.nanoTime();
                 callback.onStage(LauncherBackendAPI.DownloadCallback.STAGE_HASHING);
+                logger.debug("Checking local files in {}", targetDir);
                 if(!Files.exists(targetDir)) {
                     Files.createDirectories(targetDir);
                 }
-                HashedDir realFiles = new HashedDir(targetDir, matcher, false, true);
+                HashedDir realFiles = new HashedDir(targetDir, matcher, false, true, callback::onFilesChecked);
+                logger.debug("Local file check finished in {} ms for {}", LauncherDiagnostics.elapsedMillis(started), targetDir);
                 callback.onStage(LauncherBackendAPI.DownloadCallback.STAGE_DIFF);
-                return updateInfo.getHashedDir().diff(realFiles, matcher);
+                started = System.nanoTime();
+                HashedDir.Diff diff = updateInfo.getHashedDir().diff(realFiles, matcher);
+                logger.debug("File comparison finished in {} ms for {}", LauncherDiagnostics.elapsedMillis(started), targetDir);
+                return diff;
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
@@ -152,6 +161,8 @@ public class ClientDownloadImpl {
             for(var e : files) {
                 total += e.size;
             }
+            long started = System.nanoTime();
+            logger.debug("Download plan for {}: {} files, {} bytes", targetDir, files.size(), total);
             callback.onTotalDownload(total);
             callback.onCanCancel(downloader::cancel);
             return downloader.downloadFiles(files, updateInfo.getUrl(), targetDir, new Downloader.DownloadCallback() {
@@ -162,6 +173,7 @@ public class ClientDownloadImpl {
 
                 @Override
                 public void onFailed(Path path, Throwable e) {
+                    logger.debug("File download failed: {} ({})", path, e.getClass().getName());
                     callback.onDownloadFailed(path, e);
                 }
 
@@ -170,13 +182,16 @@ public class ClientDownloadImpl {
 
                 }
             }, backend.executorService, 4).thenComposeAsync(v -> {
+                logger.debug("Download finished in {} ms for {}", LauncherDiagnostics.elapsedMillis(started), targetDir);
                 callback.onCanCancel(null);
+                long cleanupStarted = System.nanoTime();
                 callback.onStage(LauncherBackendAPI.DownloadCallback.STAGE_DELETE_EXTRA);
                 try {
                     deleteExtraDir(targetDir, diff.extra, diff.extra.flag);
                 } catch (IOException ex) {
                     return CompletableFuture.failedFuture(ex);
                 }
+                logger.debug("Extra file cleanup finished in {} ms for {}", LauncherDiagnostics.elapsedMillis(cleanupStarted), targetDir);
                 callback.onStage(LauncherBackendAPI.DownloadCallback.STAGE_DONE_PART);
                 return CompletableFuture.completedFuture(diff);
             }, backend.executorService);

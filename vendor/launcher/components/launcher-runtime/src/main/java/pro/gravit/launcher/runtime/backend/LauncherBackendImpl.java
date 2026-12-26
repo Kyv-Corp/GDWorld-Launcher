@@ -140,7 +140,10 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
             if(updatesInfo.required()) {
                 Path tempFile;
                 try {
+                    long started = System.nanoTime();
+                    logger.debug("Downloading launcher self-update");
                     tempFile = LauncherUpdater.prepareUpdate(URI.create(updatesInfo.url()).toURL());
+                    logger.debug("Launcher self-update downloaded in {} ms", (System.nanoTime() - started) / 1_000_000);
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
@@ -193,6 +196,7 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
 
     @Override
     public CompletableFuture<SelfUser> tryAuthorize() {
+        logger.debug("Checking saved launcher session");
         if(this.authMethod == null) {
             logger.error("Trying to call tryAuthorize() before select Auth method");
             return CompletableFuture.failedFuture(new LauncherBackendException("This method call not allowed before select authMethod"));
@@ -232,6 +236,7 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
     }
 
     private void onAuthorize(SelfUser selfUser) {
+        logger.debug("Launcher session ready");
         this.selfUser = selfUser;
         permissions = selfUser.getPermissions();
         if(LauncherAPIHolder.auth() instanceof RequestOfflineModeAPIImpl impl && offlineModeStorageData != null && offlineModeStorageData.profiles != null) {
@@ -267,6 +272,7 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
 
     @Override
     public CompletableFuture<SelfUser> authorize(String login, AuthMethodPassword password) {
+        logger.debug("Signing in to launcher");
         if(this.authMethod == null) {
             return CompletableFuture.failedFuture(new LauncherBackendException("This method call not allowed before select authMethod"));
         }
@@ -292,7 +298,9 @@ public class LauncherBackendImpl implements LauncherBackendAPI, TextureUploadExt
 
     @Override
     public CompletableFuture<List<ProfileFeatureAPI.ClientProfile>> fetchProfiles() {
+        logger.debug("Requesting launcher profiles");
         return LauncherAPIHolder.profile().getProfiles().thenApply((profiles) -> {
+            logger.debug("Received {} launcher profiles", profiles.size());
             onProfiles(profiles);
             callback.onProfiles(profiles);
             return profiles;
