@@ -51,7 +51,11 @@ pub fn validated(path: &Path) -> Option<PathBuf> {
     if !path.is_file() || !path.file_name()?.to_str()?.eq_ignore_ascii_case(JAVA) {
         return None;
     }
-    match java_modules(&path) {
+    let started = Instant::now();
+    config::debug(format_args!("Checking Java: {}", path.display()));
+    let result = java_modules(&path);
+    config::debug(format_args!("Java check took {} ms: {}", started.elapsed().as_millis(), path.display()));
+    match result {
         Ok(modules) if compatible_modules(&modules) => Some(path),
         Ok(_) => {
             config::log(format_args!("Unsupported Java version or JavaFX modules: {}", path.display()));
@@ -111,8 +115,18 @@ pub fn relaunch_using_java(java: &Path) -> io::Result<()> {
     let mut command = Command::new(java);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x08000000);
-    command.arg("-Dlauncher.noJavaCheck=true").arg("-jar").arg(env::current_exe()?)
+    if let Some(dir) = config::debug_dir() {
+        let log = std::fs::create_dir_all(&dir).and_then(|_| {
+            std::fs::OpenOptions::new().create(true).append(true).open(dir.join("Launcher-debug.log"))
+        });
+        match log {
+            Ok(file) => { command.stderr(Stdio::from(file)); }
+            Err(error) => config::log(format_args!("Could not open Java diagnostics: {error}")),
+        }
+    }
+    let child = command.arg("-Dlauncher.noJavaCheck=true").arg("-jar").arg(env::current_exe()?)
         .args(env::args_os().skip(1)).spawn()?;
+    config::debug(format_args!("Started launcher JVM with PID {}", child.id()));
     Ok(())
 }
 

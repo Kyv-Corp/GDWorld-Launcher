@@ -30,13 +30,28 @@ pub fn cached_java() -> Option<PathBuf> {
     home.join("success-extracted-mark").is_file().then_some(home)
 }
 
+pub fn debug_dir() -> Option<PathBuf> {
+    let dir = dirs_next::home_dir()?.join(".gdworld-launcher");
+    (std::env::args_os().any(|arg| arg.as_os_str() == std::ffi::OsStr::new("--debug")) || dir.join("debug").is_file())
+        .then_some(dir)
+}
+
+pub fn debug(message: impl std::fmt::Display) {
+    if debug_dir().is_some() {
+        log(message);
+    }
+}
+
 pub fn log(message: impl std::fmt::Display) {
     if let Some(store) = store() {
         let file = fs::create_dir_all(&store).and_then(|_| {
             fs::OpenOptions::new().create(true).append(true).open(store.join("gdworld-prestarter.log"))
         });
         if let Ok(mut file) = file {
-            let _ = writeln!(file, "{message}");
+            let timestamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+            let _ = writeln!(file, "{}.{:03} [{}] {message}",
+                timestamp.as_secs(), timestamp.subsec_millis(), std::process::id());
         }
     }
 }
